@@ -1,5 +1,5 @@
-import { AlertTriangle, BellRing } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { AlertTriangle, BellRing, CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
   ALARM_CURRENT_THRESHOLD,
@@ -66,6 +66,257 @@ const POWER_SOURCES: Array<{
 // Set VITE_API_BASE_URL pada .env frontend (Vite), tanpa suffix /api/power.
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
 const HISTORY_RESET_KEY = "madubaru-history-reset-v1";
+
+// Tanggal filter mengikuti WIB, bukan zona waktu perangkat pengguna.
+const historyDateFormatter = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const getHistoryDate = (timestamp: string): string => {
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return "";
+
+  const parts = historyDateFormatter.formatToParts(date);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+
+  return year && month && day ? `${year}-${month}-${day}` : "";
+};
+
+// Tanggal kalender diperlakukan sebagai tanggal sipil WIB (YYYY-MM-DD).
+// UTC hanya digunakan untuk aritmetika kalender, bukan untuk mengubah waktu data.
+const calendarMonth = (date: string) => new Date(`${date.slice(0, 7)}-01T00:00:00Z`);
+const calendarDateKey = (date: Date) => date.toISOString().slice(0, 10);
+const calendarMonthFormatter = new Intl.DateTimeFormat("id-ID", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const calendarDayFormatter = new Intl.DateTimeFormat("id-ID", {
+  dateStyle: "full",
+  timeZone: "UTC",
+});
+
+function HistoryDatePicker({ value, onChange, sourceKey, sourceName }: {
+  value: string;
+  onChange: (value: string) => void;
+  sourceKey: PowerSource;
+  sourceName: string;
+}) {
+  const today = getHistoryDate(new Date().toISOString());
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState(() => calendarMonth(value || today));
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelId = `history-calendar-${sourceKey}`;
+
+  useEffect(() => {
+    if (!open) return;
+    const handleOutside = (event: Event) => {
+      if (event.target instanceof Node && !containerRef.current?.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("focusin", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("focusin", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [open]);
+
+  // Posisi popup dihitung sebelum browser menggambar layar.
+  // Kalender tidak mengambil ruang layout dan tetap berada di dalam viewport.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const trigger = triggerRef.current;
+    const panel = panelRef.current;
+    const container = containerRef.current;
+    if (!trigger || !panel || !container) return;
+
+    const updatePosition = () => {
+      const margin = 12;
+      const gap = 8;
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = window.innerHeight;
+      const anchor = trigger.getBoundingClientRect();
+      const group = container.getBoundingClientRect();
+      const mobile = window.matchMedia("(max-width: 639px)").matches;
+      const width = Math.min(304, viewportWidth - margin * 2,
+        mobile ? group.width : 304);
+      panel.style.width = `${Math.max(0, width)}px`;
+
+      const left = Math.max(margin, Math.min(
+        anchor.left, viewportWidth - margin - width
+      ));
+      const below = Math.max(0, viewportHeight - anchor.bottom - gap - margin);
+      const above = Math.max(0, anchor.top - gap - margin);
+      const naturalHeight = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
+      const showAbove = below < naturalHeight && above > below;
+      const available = showAbove ? above : below;
+      const maxHeight = Math.max(0, Math.min(available, viewportHeight - margin * 2));
+      const height = Math.min(naturalHeight, maxHeight);
+      const top = showAbove ? anchor.top - gap - height : anchor.bottom + gap;
+
+      panel.style.left = `${left}px`;
+      panel.style.top = `${Math.max(margin, top)}px`;
+      panel.style.maxHeight = `${maxHeight}px`;
+      panel.style.visibility = "visible";
+    };
+
+    const handleScroll = (event: Event) => {
+      // Jangan mengubah posisi ketika isi kalender sendiri sedang digulir.
+      if (event.target instanceof Node && panel.contains(event.target)) return;
+      updatePosition();
+    };
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", handleScroll, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [open, month, value]);
+
+  const chooseDate = (date: string) => {
+    onChange(date);
+    setOpen(false);
+    triggerRef.current?.focus({ preventScroll: true });
+  };
+
+  const moveMonth = (offset: number) => {
+    setMonth((previous) => new Date(Date.UTC(
+      previous.getUTCFullYear(), previous.getUTCMonth() + offset, 1
+    )));
+  };
+  const year = month.getUTCFullYear();
+  const monthIndex = month.getUTCMonth();
+  const firstDay = (month.getUTCDay() + 6) % 7; // Senin = kolom pertama.
+  const daysInMonth = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  const cellCount = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+  const isCurrentMonth = calendarDateKey(month).slice(0, 7) >= today.slice(0, 7);
+  const displayDate = value ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(2, 4)}` : "dd/mm/yy";
+
+  return (
+    <div ref={containerRef} className="relative col-span-2 min-w-0 w-full sm:w-auto sm:shrink-0">
+      <div className={`grid gap-2 sm:flex sm:items-center ${value ? "grid-cols-2" : "grid-cols-1"}`}>
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-label={`Pilih tanggal histori ${sourceName}${value ? `, ${displayDate}` : ""}`}
+          aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
+          onClick={() => {
+            if (!open) setMonth(calendarMonth(value || today));
+            setOpen(!open);
+          }}
+          className="flex min-h-[44px] min-w-0 w-full items-center justify-between gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:w-auto sm:min-w-[132px]"
+        >
+          <span className="whitespace-nowrap tabular-nums">{displayDate}</span>
+          <CalendarDays size={18} className="shrink-0" aria-hidden="true" />
+        </button>
+        {value && (
+          <button
+            type="button"
+            onClick={() => chooseDate("")}
+            className="min-h-[44px] min-w-0 rounded-lg border border-gray-300 bg-white px-2 py-2 text-center text-sm font-medium text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:whitespace-nowrap sm:px-3"
+          >
+            Semua Tanggal
+          </button>
+        )}
+      </div>
+      {open && (
+        <div
+          ref={panelRef}
+          id={panelId}
+          role="group"
+          aria-label={`Kalender histori ${sourceName}`}
+          className="fixed z-[70] min-w-0 overflow-y-auto overscroll-contain rounded-2xl border border-gray-200 bg-white p-3 text-gray-700 shadow-xl transition-none"
+          style={{ visibility: "hidden" }}
+        >
+          <div className="mb-2 flex items-center justify-between gap-1">
+            <button
+              type="button"
+              aria-label="Bulan sebelumnya"
+              onClick={() => moveMonth(-1)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+            >
+              <ChevronLeft size={19} aria-hidden="true" />
+            </button>
+            <span aria-live="polite" className="min-w-0 text-center text-sm font-semibold text-gray-900">
+              {calendarMonthFormatter.format(month)}
+            </span>
+            <button
+              type="button"
+              aria-label="Bulan berikutnya"
+              disabled={isCurrentMonth}
+              onClick={() => moveMonth(1)}
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-30"
+            >
+              <ChevronRight size={19} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="grid grid-cols-7 gap-1 text-center">
+            {["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"].map((day) => (
+              <span key={day} className="py-2 text-[11px] font-medium text-gray-500">{day}</span>
+            ))}
+            {Array.from({ length: cellCount }, (_, index) => {
+              const day = index - firstDay + 1;
+              const date = new Date(Date.UTC(year, monthIndex, day));
+              const dateKey = calendarDateKey(date);
+              const inMonth = day >= 1 && day <= daysInMonth;
+              const selected = dateKey === value;
+              const disabled = !inMonth || dateKey > today;
+              return (
+                <button
+                  key={dateKey}
+                  type="button"
+                  disabled={disabled}
+                  aria-label={calendarDayFormatter.format(date)}
+                  aria-pressed={selected}
+                  aria-current={dateKey === today ? "date" : undefined}
+                  onClick={() => chooseDate(dateKey)}
+                  className={`flex min-h-[36px] min-w-0 items-center justify-center rounded-lg text-sm tabular-nums touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                    selected && !disabled
+                      ? "bg-blue-600 font-semibold text-white hover:bg-blue-700"
+                      : disabled
+                        ? "cursor-not-allowed text-gray-500 opacity-40"
+                        : "text-gray-700 hover:bg-gray-100"
+                  } ${dateKey === today && !selected ? "ring-1 ring-inset ring-blue-500 font-semibold" : ""}`}
+                >
+                  {date.getUTCDate()}
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-200 pt-2">
+            <button type="button" onClick={() => chooseDate("")} className="min-h-[40px] flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+              Hapus filter
+            </button>
+            <button type="button" onClick={() => chooseDate(today)} className="min-h-[40px] flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+              Hari ini
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 const readHistoryResetTimes = (): Partial<Record<PowerSource, string>> => {
   try {
@@ -160,6 +411,8 @@ function Dashboard() {
   const [loggerHistory, setLoggerHistory] =
     useState<PowerMeterData[]>([]);
   const [historyResetTimes, setHistoryResetTimes] = useState(readHistoryResetTimes);
+  const [historyDates, setHistoryDates] =
+    useState<Partial<Record<PowerSource, string>>>({});
   const [resetHistorySource, setResetHistorySource] = useState<PowerSource | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -406,7 +659,8 @@ const [showResetAlarmModal, setShowResetAlarmModal] = useState(false);
 
   const exportLoggerHistory = (
     history: PowerMeterData[],
-    sourceName: string
+    sourceName: string,
+    selectedDate = ""
   ) => {
     const headers = [
       "Waktu",
@@ -438,7 +692,8 @@ const [showResetAlarmModal, setShowResetAlarmModal] = useState(false);
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = `histori-${sourceName.toLowerCase().replaceAll(" ", "-")}.csv`;
+    const dateSuffix = selectedDate ? `-${selectedDate}` : "";
+    link.download = `histori-${sourceName.toLowerCase().replaceAll(" ", "-")}${dateSuffix}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -654,36 +909,48 @@ const [showResetAlarmModal, setShowResetAlarmModal] = useState(false);
         </div>
         <div className="space-y-6">
           {POWER_SOURCES.map((source) => {
-            const rows = getSourceLoggerHistory(source);
+            const allRows = getSourceLoggerHistory(source);
+            const selectedDate = historyDates[source.key] ?? "";
+            const rows = selectedDate
+              ? allRows.filter((meter) => getHistoryDate(meter.timestamp) === selectedDate)
+              : allRows;
             return (
-              <div key={source.key} className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
-                <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div key={source.key} className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:p-5">
+                <div className="mb-5 flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
                     <h3 className="text-lg font-semibold text-gray-900">{source.name}</h3>
-                    {source.genId >= 3 && !meters[source.key] && rows.length === 0 && (
+                    {source.genId >= 3 && !meters[source.key] && allRows.length === 0 && (
                       <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-500">Belum aktif</span>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="grid w-full min-w-0 grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
+                    <HistoryDatePicker
+                      value={selectedDate}
+                      sourceKey={source.key}
+                      sourceName={source.name}
+                      onChange={(value) =>
+                        setHistoryDates((prev) => ({ ...prev, [source.key]: value }))
+                      }
+                    />
                     <button
                       type="button"
                       disabled={rows.length === 0}
-                      onClick={() => exportLoggerHistory(rows, source.key)}
-                      className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      onClick={() => exportLoggerHistory(rows, source.key, selectedDate)}
+                      className="min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white sm:shrink-0 sm:whitespace-nowrap touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Export CSV
                     </button>
                     <button
                       type="button"
-                      disabled={rows.length === 0}
+                      disabled={allRows.length === 0}
                       onClick={() => setResetHistorySource(source.key)}
-                      className="rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="min-h-[44px] rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white sm:shrink-0 sm:whitespace-nowrap touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       Reset
                     </button>
                   </div>
                 </div>
-                <div className="hide-scrollbar max-h-[480px] overflow-auto rounded-lg border border-gray-200">
+                <div className="hide-scrollbar w-full min-w-0 max-h-[480px] overflow-auto rounded-lg border border-gray-200">
                   <table className="min-w-[750px] w-full text-sm">
                     <thead className="sticky top-0 z-10 bg-gray-50 text-gray-600">
                       <tr>
@@ -707,14 +974,24 @@ const [showResetAlarmModal, setShowResetAlarmModal] = useState(false);
                       {rows.length === 0 && (
                         <tr>
                           <td colSpan={7} className="px-4 py-6 text-center text-gray-500">
-                            {historyLoading ? "Memuat histori..." : source.genId >= 3 ? "Belum ada data histori generator." : "Belum ada data histori."}
+                            {historyLoading
+                              ? "Memuat histori..."
+                              : selectedDate
+                                ? "Tidak ada data histori pada tanggal yang dipilih."
+                                : source.genId >= 3
+                                  ? "Belum ada data histori generator."
+                                  : "Belum ada data histori."}
                           </td>
                         </tr>
                       )}
                     </tbody>
                   </table>
                 </div>
-                <p className="mt-3 text-xs text-gray-500">Total: {rows.length} data</p>
+                <p className="mt-3 text-xs text-gray-500">
+                  {selectedDate
+                    ? `Menampilkan ${rows.length} dari ${allRows.length} data`
+                    : `Total: ${allRows.length} data`}
+                </p>
               </div>
             );
           })}
@@ -741,7 +1018,8 @@ const [showResetAlarmModal, setShowResetAlarmModal] = useState(false);
                     ({ key }) => key === resetHistorySource
                   )?.name}
                 </strong>
-                ?
+                ? Reset berlaku untuk seluruh histori sumber ini pada browser,
+                bukan hanya tanggal yang dipilih. Data pada server tidak dihapus.
               </p>
 
               <div className="mt-6 flex justify-end gap-3">
