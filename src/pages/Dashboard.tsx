@@ -225,7 +225,7 @@ function HistoryDatePicker({ value, onChange, sourceKey, sourceName }: {
             if (!open) setMonth(calendarMonth(value || today));
             setOpen(!open);
           }}
-          className="flex min-h-[44px] min-w-0 w-full items-center justify-between gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:w-auto sm:min-w-[132px]"
+          className="flex min-h-[44px] min-w-0 w-full items-center justify-between gap-2 rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-600 touch-manipulation transition hover:bg-gray-100 hover:text-gray-900 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:w-auto sm:min-w-[132px]"
         >
           <span className="whitespace-nowrap tabular-nums">{displayDate}</span>
           <CalendarDays size={18} className="shrink-0" aria-hidden="true" />
@@ -234,7 +234,7 @@ function HistoryDatePicker({ value, onChange, sourceKey, sourceName }: {
           <button
             type="button"
             onClick={() => chooseDate("")}
-            className="min-h-[44px] min-w-0 rounded-lg border border-gray-300 bg-white px-2 py-2 text-center text-sm font-medium text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:whitespace-nowrap sm:px-3"
+            className="min-h-[44px] min-w-0 rounded-lg border border-gray-200 px-2 py-2 text-center text-sm font-medium text-gray-600 touch-manipulation transition hover:bg-gray-100 hover:text-gray-900 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:whitespace-nowrap sm:px-3"
           >
             Semua Tanggal
           </button>
@@ -254,7 +254,7 @@ function HistoryDatePicker({ value, onChange, sourceKey, sourceName }: {
               type="button"
               aria-label="Bulan sebelumnya"
               onClick={() => moveMonth(-1)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-600 touch-manipulation transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
             >
               <ChevronLeft size={19} aria-hidden="true" />
             </button>
@@ -266,7 +266,7 @@ function HistoryDatePicker({ value, onChange, sourceKey, sourceName }: {
               aria-label="Bulan berikutnya"
               disabled={isCurrentMonth}
               onClick={() => moveMonth(1)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-30"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-600 touch-manipulation transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-30"
             >
               <ChevronRight size={19} aria-hidden="true" />
             </button>
@@ -291,12 +291,12 @@ function HistoryDatePicker({ value, onChange, sourceKey, sourceName }: {
                   aria-pressed={selected}
                   aria-current={dateKey === today ? "date" : undefined}
                   onClick={() => chooseDate(dateKey)}
-                  className={`flex min-h-[36px] min-w-0 items-center justify-center rounded-lg text-sm tabular-nums touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`flex min-h-[36px] min-w-0 items-center justify-center rounded-lg text-sm tabular-nums touch-manipulation transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
                     selected && !disabled
                       ? "bg-blue-600 font-semibold text-white hover:bg-blue-700"
                       : disabled
                         ? "cursor-not-allowed text-gray-500 opacity-40"
-                        : "text-gray-700 hover:bg-gray-100"
+                        : "text-gray-600 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white"
                   } ${dateKey === today && !selected ? "ring-1 ring-inset ring-blue-500 font-semibold" : ""}`}
                 >
                   {date.getUTCDate()}
@@ -305,10 +305,10 @@ function HistoryDatePicker({ value, onChange, sourceKey, sourceName }: {
             })}
           </div>
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-gray-200 pt-2">
-            <button type="button" onClick={() => chooseDate("")} className="min-h-[40px] flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+            <button type="button" onClick={() => chooseDate("")} className="min-h-[40px] flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-600 touch-manipulation transition hover:bg-gray-100 hover:text-gray-900 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
               Hapus filter
             </button>
-            <button type="button" onClick={() => chooseDate(today)} className="min-h-[40px] flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white touch-manipulation transition-colors duration-200 delay-0 motion-reduce:transition-none hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+            <button type="button" onClick={() => chooseDate(today)} className="min-h-[40px] flex-1 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white touch-manipulation transition hover:bg-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
               Hari ini
             </button>
           </div>
